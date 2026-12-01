@@ -3,6 +3,7 @@
 namespace LeKoala\Uuid;
 
 use Ramsey\Uuid\Uuid;
+use Ramsey\Uuid\Exception\UuidExceptionInterface;
 use SilverStripe\ORM\DB;
 use InvalidArgumentException;
 use SilverStripe\Core\Extension;
@@ -92,24 +93,26 @@ class UuidExtension extends Extension
             }
         }
         // Convert format to bytes for query
-        switch ($format) {
-            case self::UUID_BASE62_FORMAT:
-                try {
-                    $decodedValue = Base62::decode($value);
-                } catch (InvalidArgumentException $ex) {
-                    // Invalid arguments should not return anything
+        // A value can have the length of a format without being a valid uuid in it (eg: a base62 string
+        // that decodes to more or less than 16 bytes, or a 36 chars string that is not hexadecimal).
+        // Ramsey throws in that case; like an unknown format, it should simply not return anything
+        try {
+            switch ($format) {
+                case self::UUID_BASE62_FORMAT:
+                    $uuid = Uuid::fromBytes(Base62::decode($value));
+                    break;
+                case self::UUID_STRING_FORMAT:
+                    $uuid = Uuid::fromString($value);
+                    break;
+                case self::UUID_BINARY_FORMAT:
+                    $uuid = Uuid::fromBytes($value);
+                    break;
+                default:
                     return null;
-                }
-                $uuid = Uuid::fromBytes($decodedValue);
-                break;
-            case self::UUID_STRING_FORMAT:
-                $uuid = Uuid::fromString($value);
-                break;
-            case self::UUID_BINARY_FORMAT:
-                $uuid = Uuid::fromBytes($value);
-                break;
-            default:
-                return null;
+            }
+        } catch (InvalidArgumentException | UuidExceptionInterface $ex) {
+            // Invalid arguments should not return anything
+            return null;
         }
         // Fetch the first record and disable subsite filter in a similar way as asking by ID
         $q = $class::get()->filter(
