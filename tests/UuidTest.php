@@ -78,4 +78,21 @@ class UuidTest extends SapphireTest
         $dbUuid = $model->dbObject('Uuid');
         $this->assertEquals($base62, $dbUuid->Base62());
     }
+
+    public function testMalformedValuesReturnNull(): void
+    {
+        $model = new Test_UuidModel();
+        $model->write();
+
+        // 22 chars looks like base62, but decodes to 17 bytes
+        $this->assertNull(UuidExtension::getByUuid(Test_UuidModel::class, str_repeat('z', 22)));
+        $this->assertNull(Test_UuidModel::byUuid(str_repeat('X', 22)));
+        // 36 chars looks like a string uuid, but is not hexadecimal
+        $this->assertNull(UuidExtension::getByUuid(Test_UuidModel::class, str_repeat('z', 36)));
+        // an explicit format that does not match the value
+        $this->assertNull(UuidExtension::getByUuid(Test_UuidModel::class, 'abc', UuidExtension::UUID_BINARY_FORMAT));
+
+        // a valid value is still found
+        $this->assertEquals($model->ID, UuidExtension::getByUuid(Test_UuidModel::class, $model->UuidSegment())->ID);
+    }
 }
